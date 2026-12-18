@@ -19,17 +19,34 @@ PAIRS_PATH = HERE / "demo_pairs.csv"
 MAP_PATH = HERE / "rio_demo_background.png"
 
 
+def max_speed_mps(G) -> float:
+    """Return an upper bound on straight-line speed between adjacent nodes."""
+    bound = 0.0
+    for u, v, data in G.edges(data=True):
+        speed_kph = data.get("speed_kph")
+        if speed_kph is not None:
+            bound = max(bound, float(speed_kph) / 3.6)
+        travel_time = data.get("travel_time")
+        if travel_time is not None and float(travel_time) > 0.0:
+            dx = float(G.nodes[u]["x"]) - float(G.nodes[v]["x"])
+            dy = float(G.nodes[u]["y"]) - float(G.nodes[v]["y"])
+            bound = max(bound, math.hypot(dx, dy) / float(travel_time))
+    if bound > 0.0:
+        return bound
+    return max(1.0, float(G.graph.get("max_speed_mps", 22.22)))
+
+
 def astar(G, source: int, target: int, weight: str = "travel_time"):
     """Return route and node expansion order for a directed MultiDiGraph."""
     tx = float(G.nodes[target]["x"])
     ty = float(G.nodes[target]["y"])
-    max_speed_mps = max(1.0, float(G.graph.get("max_speed_mps", 22.22)))
+    speed_bound = max_speed_mps(G)
 
     def heuristic(node: int) -> float:
         dx = float(G.nodes[node]["x"]) - tx
         dy = float(G.nodes[node]["y"]) - ty
         distance = math.hypot(dx, dy)
-        return distance / max_speed_mps if weight == "travel_time" else distance
+        return distance / speed_bound if weight == "travel_time" else distance
 
     counter = 0
     queue = [(heuristic(source), counter, source)]
